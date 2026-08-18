@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Трекер привычек</title>
+<meta name="theme-color" content="#0d0d0f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{
+    --bg:#0d0d0f;
+    --surface:#18181b;
+    --surface2:#222226;
+    --text:#f2f2f3;
+    --muted:#8b8b92;
+    --accent:#22c55e;
+    --danger:#ef4444;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  header{
+    padding:24px 20px 12px;
+    position:sticky;
+    top:0;
+    background:var(--bg);
+    z-index:5;
+  }
+  header h1{
+    margin:0 0 4px;
+    font-size:22px;
+    font-weight:700;
+  }
+  header p{
+    margin:0;
+    color:var(--muted);
+    font-size:14px;
+  }
+  main{
+    max-width:520px;
+    margin:0 auto;
+    padding:0 16px 100px;
+  }
+  .add-form{
+    display:flex;
+    gap:8px;
+    margin:16px 0 20px;
+  }
+  .add-form input{
+    flex:1;
+    background:var(--surface);
+    border:1px solid #2a2a2f;
+    color:var(--text);
+    border-radius:var(--radius);
+    padding:12px 14px;
+    font-size:15px;
+    outline:none;
+  }
+  .add-form input:focus{border-color:var(--accent);}
+  .add-form button{
+    background:var(--accent);
+    color:#08130a;
+    border:none;
+    border-radius:var(--radius);
+    padding:0 18px;
+    font-size:22px;
+    font-weight:700;
+    cursor:pointer;
+  }
+  .habit{
+    background:var(--surface);
+    border-radius:var(--radius);
+    padding:14px 16px;
+    margin-bottom:10px;
+    display:flex;
+    align-items:center;
+    gap:12px;
+  }
+  .habit .info{flex:1;min-width:0;}
+  .habit .name{font-size:16px;font-weight:600;}
+  .habit .streak{font-size:13px;color:var(--muted);margin-top:2px;}
+  .check{
+    width:42px;height:42px;
+    flex:none;
+    border-radius:50%;
+    border:2px solid #35353b;
+    background:transparent;
+    color:transparent;
+    font-size:20px;
+    display:flex;align-items:center;justify-content:center;
+    cursor:pointer;
+    transition:.15s;
+  }
+  .check.done{
+    background:var(--accent);
+    border-color:var(--accent);
+    color:#08130a;
+  }
+  .del{
+    background:none;
+    border:none;
+    color:var(--muted);
+    font-size:18px;
+    cursor:pointer;
+    padding:4px 6px;
+  }
+  .del:active{color:var(--danger);}
+  .empty{
+    text-align:center;
+    color:var(--muted);
+    margin-top:60px;
+    font-size:14px;
+    line-height:1.6;
+  }
+  .status{
+    position:fixed;
+    left:0;right:0;bottom:0;
+    text-align:center;
+    font-size:12px;
+    color:var(--muted);
+    padding:10px 0 calc(10px + env(safe-area-inset-bottom));
+    background:linear-gradient(to top, var(--bg) 60%, transparent);
+  }
+  .dot{
+    display:inline-block;
+    width:7px;height:7px;
+    border-radius:50%;
+    background:var(--accent);
+    margin-right:6px;
+    vertical-align:middle;
+  }
+  .dot.offline{background:var(--danger);}
+</style>
+</head>
+<body>
+<header>
+  <h1>Привычки</h1>
+  <p id="today"></p>
+</header>
+<main>
+  <form class="add-form" id="addForm">
+    <input id="habitInput" type="text" placeholder="Новая привычка…" maxlength="60" autocomplete="off" required>
+    <button type="submit">+</button>
+  </form>
+  <div id="list"></div>
+  <div class="empty" id="empty" hidden>Пока нет привычек.<br>Добавьте первую выше.</div>
+</main>
+<div class="status"><span class="dot" id="dot"></span><span id="statusText">Онлайн</span></div>
+
+<script>
+const STORAGE_KEY = 'habits-v1';
+const todayStr = () => new Date().toISOString().slice(0,10);
+
+function load(){
+  try{ return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+  catch(e){ return []; }
+}
+function save(habits){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(habits));
+}
+
+function calcStreak(dates){
+  let streak = 0;
+  let d = new Date();
+  while(true){
+    const key = d.toISOString().slice(0,10);
+    if(dates.includes(key)){
+      streak++;
+      d.setDate(d.getDate()-1);
+    } else break;
+  }
+  return streak;
+}
+
+let habits = load();
+
+function render(){
+  const list = document.getElementById('list');
+  const empty = document.getElementById('empty');
+  list.innerHTML = '';
+  empty.hidden = habits.length !== 0;
+  const t = todayStr();
+
+  habits.forEach(h => {
+    const done = h.dates.includes(t);
+    const streak = calcStreak(h.dates);
+    const row = document.createElement('div');
+    row.className = 'habit';
+    row.innerHTML = `
+      <div class="info">
+        <div class="name"></div>
+        <div class="streak">${streak > 0 ? '🔥 ' + streak + ' дн. подряд' : 'нет серии'}</div>
+      </div>
+      <button class="check ${done?'done':''}" aria-label="Отметить">${done?'✓':''}</button>
+      <button class="del" aria-label="Удалить">✕</button>
+    `;
+    row.querySelector('.name').textContent = h.name;
+    row.querySelector('.check').addEventListener('click', () => toggle(h.id));
+    row.querySelector('.del').addEventListener('click', () => remove(h.id));
+    list.appendChild(row);
+  });
+}
+
+function toggle(id){
+  const t = todayStr();
+  const h = habits.find(x => x.id === id);
+  if(!h) return;
+  const i = h.dates.indexOf(t);
+  if(i === -1) h.dates.push(t); else h.dates.splice(i,1);
+  save(habits);
+  render();
+}
+
+function remove(id){
+  habits = habits.filter(x => x.id !== id);
+  save(habits);
+  render();
+}
+
+document.getElementById('addForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const input = document.getElementById('habitInput');
+  const name = input.value.trim();
+  if(!name) return;
+  habits.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2), name, dates: [] });
+  save(habits);
+  input.value = '';
+  render();
+});
+
+document.getElementById('today').textContent = new Date().toLocaleDateString('ru-RU', { weekday:'long', day:'numeric', month:'long' });
+
+function updateOnlineStatus(){
+  const dot = document.getElementById('dot');
+  const text = document.getElementById('statusText');
+  if(navigator.onLine){
+    dot.classList.remove('offline');
+    text.textContent = 'Онлайн';
+  } else {
+    dot.classList.add('offline');
+    text.textContent = 'Оффлайн-режим · данные сохраняются локально';
+  }
+}
+window.addEventListener('online', updateOnlineStatus);
+window.addEventListener('offline', updateOnlineStatus);
+updateOnlineStatus();
+
+render();
+
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(console.error);
+  });
+}
+</script>
+</body>
+</html>
