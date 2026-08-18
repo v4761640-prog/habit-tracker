@@ -165,7 +165,7 @@
     font-weight:700;
     margin-bottom:16px;
   }
-  .wiki{
+  .card{
     background:var(--surface);
     border-radius:var(--radius);
     padding:14px 16px;
@@ -178,22 +178,22 @@
     margin:8px 0 8px;
   }
   .backup-buttons{ display:flex; gap:8px; flex-wrap:wrap; }
-  .backup-buttons .wiki-refresh{ flex:1; text-align:center; }
-  .wiki-head{
+  .backup-buttons .pill-btn{ flex:1; text-align:center; }
+  .card-head{
     display:flex;
     align-items:center;
     justify-content:space-between;
     gap:8px;
     margin-bottom:8px;
   }
-  .wiki-label{
+  .card-label{
     font-size:12px;
     font-weight:700;
     letter-spacing:.03em;
     text-transform:uppercase;
     color:var(--accent);
   }
-  .wiki-refresh{
+  .pill-btn{
     background:var(--surface2);
     border:1px solid #2a2a2f;
     color:var(--text);
@@ -203,17 +203,28 @@
     cursor:pointer;
     flex:none;
   }
-  .wiki-refresh:disabled{ opacity:.5; cursor:default; }
-  .wiki-title{ font-size:16px; font-weight:700; line-height:1.35; margin-bottom:6px; }
-  .wiki-extract{ font-size:13.5px; line-height:1.55; color:var(--text); }
-  .wiki-link{
+  .pill-btn:disabled{ opacity:.5; cursor:default; }
+  .card-status{ font-size:12px; color:var(--muted); margin-top:8px; }
+  .kc-badge{
     display:inline-block;
-    margin-top:10px;
-    font-size:13px;
-    color:var(--accent);
-    text-decoration:none;
+    font-size:11px;
+    font-weight:700;
+    letter-spacing:.03em;
+    text-transform:uppercase;
+    padding:3px 9px;
+    border-radius:999px;
+    margin-bottom:10px;
   }
-  .wiki-status{ font-size:12px; color:var(--muted); margin-top:8px; }
+  .kc-word{ font-size:19px; font-weight:700; margin-bottom:6px; }
+  .kc-row{ font-size:13.5px; line-height:1.55; color:var(--text); margin-bottom:6px; }
+  .kc-row b{ color:var(--muted); font-weight:600; }
+  .kc-speech-text{
+    font-size:17px;
+    font-weight:700;
+    line-height:1.5;
+    margin-bottom:8px;
+  }
+  .kc-task{ font-size:13px; line-height:1.5; color:var(--muted); }
   .status{
     position:fixed;
     left:0;right:0;bottom:0;
@@ -246,25 +257,22 @@
   <div class="perfect-days" id="perfectDays"></div>
   <div id="list"></div>
 
-  <section class="wiki">
-    <div class="wiki-head">
-      <span class="wiki-label">Факт дня · Википедия</span>
-      <button id="wikiRefresh" class="wiki-refresh" type="button">⟳ Другой факт</button>
+  <section class="card">
+    <div class="card-head">
+      <span class="card-label">Эрудиция и речь</span>
+      <button id="knowledgeRefresh" class="pill-btn" type="button">⟳ Другое</button>
     </div>
-    <div class="wiki-title" id="wikiTitle">Загрузка…</div>
-    <div class="wiki-extract" id="wikiExtract"></div>
-    <a class="wiki-link" id="wikiLink" href="#" target="_blank" rel="noopener" hidden>Читать в Википедии →</a>
-    <div class="wiki-status" id="wikiStatus"></div>
+    <div id="knowledgeCard"></div>
   </section>
 
   <section class="backup">
-    <div class="wiki-label" style="margin-bottom:8px;">Резервная копия прогресса</div>
+    <div class="card-label" style="margin-bottom:8px;">Резервная копия прогресса</div>
     <div class="backup-buttons">
-      <button id="exportBtn" class="wiki-refresh" type="button">⬇ Экспорт в файл</button>
-      <label class="wiki-refresh" for="importInput">⬆ Импорт из файла</label>
+      <button id="exportBtn" class="pill-btn" type="button">⬇ Экспорт в файл</button>
+      <label class="pill-btn" for="importInput">⬆ Импорт из файла</label>
       <input type="file" id="importInput" accept="application/json" hidden>
     </div>
-    <div class="wiki-status" id="backupStatus">Сохраняйте копию время от времени — при очистке кэша браузера прогресс удалится безвозвратно.</div>
+    <div class="card-status" id="backupStatus">Сохраняйте копию время от времени — при очистке кэша браузера прогресс удалится безвозвратно.</div>
   </section>
 </main>
 <div class="status"><span class="dot" id="dot"></span><span id="statusText">Онлайн</span></div>
@@ -702,98 +710,169 @@ document.getElementById('importInput').addEventListener('change', e => {
   e.target.value = '';
 });
 
-// --- Факт дня из Википедии ---
-// Берём случайную статью через официальный публичный API Википедии, без ключей.
-// Храним факт на сегодня в localStorage — чтобы не менялся при каждом открытии
-// и был виден даже без интернета (последняя сохранённая версия).
-const WIKI_KEY = 'wiki-fact-v1';
-const WIKI_API = 'https://ru.wikipedia.org/api/rest_v1/page/random/summary';
+// --- Эрудиция и речь ---
+// Всё содержимое зашито прямо в приложение (без интернета и без API) — карточки
+// крутятся по кругу через 3 категории: редкое слово → приём → упражнение на дикцию.
+const KNOWLEDGE_KEY = 'knowledge-card-v1';
 
-function loadWikiCache(){
-  try{ return JSON.parse(localStorage.getItem(WIKI_KEY)) || null; }
+const CATEGORY_ORDER = ['word', 'technique', 'speech'];
+const CATEGORY_META = {
+  word: { title: 'Редкое слово', color: '#22c55e', bg: 'rgba(34,197,94,.15)' },
+  technique: { title: 'Приём', color: '#eab308', bg: 'rgba(234,179,8,.15)' },
+  speech: { title: 'Речь и дикция', color: '#38bdf8', bg: 'rgba(56,189,248,.15)' }
+};
+
+const WORDS = [
+  { word: 'Инспирация', meaning: 'вдохновение, прилив творческих сил.', example: 'После разговора с наставником меня охватила настоящая инспирация.' },
+  { word: 'Профан', meaning: 'человек, который ничего не смыслит в конкретном деле.', example: 'В медицине я полный профан, поэтому доверяю врачам.' },
+  { word: 'Эристика', meaning: 'искусство спора — умение побеждать в дискуссии любыми приёмами, не всегда честными.', example: 'Он не искал истину, а просто применял эристику, чтобы выиграть спор.' },
+  { word: 'Фрустрация', meaning: 'подавленное состояние из-за невозможности достичь цели.', example: 'Постоянные срывы дедлайнов вызывали у неё сильную фрустрацию.' },
+  { word: 'Альтруизм', meaning: 'бескорыстная забота о благе других людей.', example: 'Волонтёрство — яркий пример альтруизма.' },
+  { word: 'Апломб', meaning: 'излишняя самоуверенность в поведении и речи.', example: 'Он заявил это с таким апломбом, будто спорить бесполезно.' },
+  { word: 'Дилетант', meaning: 'человек с поверхностными знаниями, любитель, а не профессионал.', example: 'Как дилетант в юриспруденции, я лучше проконсультируюсь с адвокатом.' },
+  { word: 'Индифферентность', meaning: 'равнодушие, безразличие к происходящему.', example: 'Его индифферентность к чужим проблемам многих раздражала.' },
+  { word: 'Конформизм', meaning: 'приспособленчество, некритичное принятие мнения большинства.', example: 'Конформизм мешал ему высказать своё настоящее мнение на собрании.' },
+  { word: 'Нонконформизм', meaning: 'нежелание следовать общепринятым нормам, несогласие с большинством.', example: 'Его нонконформизм проявлялся даже в мелочах — от одежды до взглядов.' },
+  { word: 'Эмпатия', meaning: 'способность понимать и разделять чувства другого человека.', example: 'Хороший врач всегда проявляет эмпатию к пациентам.' },
+  { word: 'Ригидность', meaning: 'негибкость мышления или поведения, неспособность подстроиться.', example: 'Его ригидность в переговорах не позволяла найти компромисс.' },
+  { word: 'Экспрессия', meaning: 'яркое, выразительное проявление чувств.', example: 'Актёр играл с такой экспрессией, что зал замирал.' },
+  { word: 'Инсинуация', meaning: 'злонамеренный, коварный намёк, скрытая клевета.', example: 'Эта статья — не факт, а откровенная инсинуация.' },
+  { word: 'Апатия', meaning: 'полное безразличие, отсутствие интереса к происходящему.', example: 'После неудачи он впал в апатию и перестал строить планы.' },
+  { word: 'Меркантильность', meaning: 'излишняя расчётливость, выгода прежде всего.', example: 'Его меркантильность проявлялась в каждом разговоре о деньгах.' },
+  { word: 'Эклектика', meaning: 'смешение разных, порой несовместимых стилей или идей.', example: 'Интерьер квартиры — настоящая эклектика: модерн соседствует с классикой.' },
+  { word: 'Тривиальный', meaning: 'банальный, всем известный, неинтересный.', example: 'Его аргумент оказался слишком тривиальным для серьёзного спора.' },
+  { word: 'Аутентичный', meaning: 'подлинный, настоящий, соответствующий самому себе.', example: 'Она всегда выглядела аутентично, не подражая никому.' },
+  { word: 'Инертность', meaning: 'пассивность, нежелание действовать или меняться.', example: 'Инертность коллектива тормозила все нововведения.' },
+  { word: 'Прагматизм', meaning: 'практичный подход, ориентация на реальную пользу.', example: 'Его прагматизм помог быстро найти рабочее решение.' },
+  { word: 'Экзальтация', meaning: 'чрезмерная восторженность, приподнятое эмоциональное состояние.', example: 'Она говорила о поездке с такой экзальтацией, будто побывала в раю.' },
+  { word: 'Резонёрство', meaning: 'склонность к длинным нравоучительным рассуждениям.', example: 'Его резонёрство утомляло — простой вопрос превращался в лекцию.' },
+  { word: 'Утилитаризм', meaning: 'подход, при котором всё оценивается только с точки зрения пользы.', example: 'Утилитаризм в его решениях не оставлял места для сантиментов.' },
+  { word: 'Экстраполяция', meaning: 'перенос выводов с одной ситуации на другую, часто без достаточных оснований.', example: 'Нельзя экстраполировать результаты одного эксперимента на всех людей.' },
+  { word: 'Инфантилизм', meaning: 'незрелость поведения, детскость во взрослом возрасте.', example: 'Его инфантилизм проявлялся в нежелании брать на себя ответственность.' },
+  { word: 'Догматизм', meaning: 'слепая приверженность устоявшимся взглядам без критического анализа.', example: 'Догматизм в науке тормозит появление новых идей.' },
+  { word: 'Экивоки', meaning: 'уклончивые, двусмысленные высказывания.', example: 'Вместо прямого ответа он отделался экивоками.' },
+  { word: 'Максима', meaning: 'краткое изречение, содержащее жизненное правило.', example: 'Его любимая максима: «Действуй, а не жалуйся».' },
+  { word: 'Волюнтаризм', meaning: 'принятие решений исключительно по собственной воле, без учёта объективных обстоятельств.', example: 'Такой волюнтаризм в управлении командой привёл к хаосу.' },
+  { word: 'Перманентный', meaning: 'постоянный, непрерывный.', example: 'Компания находилась в состоянии перманентных изменений.' },
+  { word: 'Эфемерный', meaning: 'кратковременный, быстро исчезающий.', example: 'Слава в интернете часто оказывается эфемерной.' }
+];
+
+const TECHNIQUES = [
+  { term: 'Эффект Барнума', essence: 'Люди склонны считать общие, расплывчатые описания личности точным описанием именно себя. Распознать: если «точная» характеристика на деле подходит почти любому человеку.' },
+  { term: 'Двойное послание', essence: 'Человек получает два противоречащих друг другу сообщения — например, слова говорят одно, а тон или действия другое — и не может отреагировать без проигрыша. Обращайте внимание на несовпадение слов и невербалики.' },
+  { term: 'Газлайтинг', essence: 'Систематическое убеждение человека в том, что его восприятие реальности неверно, чтобы заставить его сомневаться в себе. Признак: фразы вроде «тебе показалось» в ответ на очевидные факты.' },
+  { term: 'Сократический диалог', essence: 'Через последовательные наводящие вопросы собеседник сам приходит к нужному выводу или замечает противоречие в своих словах. Не утверждайте — спрашивайте, ведя человека шаг за шагом.' },
+  { term: 'Принцип взаимности', essence: 'Люди чувствуют себя обязанными ответить услугой на услугу, даже незначительную. Небольшая уступка в начале разговора часто открывает дверь к большей просьбе.' },
+  { term: 'Якорение', essence: 'Первая полученная информация (например, цена) становится точкой отсчёта для всех дальнейших суждений. Если сначала называют завышенную цифру, а потом «скидку» — вас заякорили.' },
+  { term: 'Эффект ложного консенсуса', essence: 'Люди переоценивают, насколько остальные разделяют их мнение. Фраза «все так думают» редко подкреплена реальными данными.' },
+  { term: '«Нога в двери»', essence: 'Сначала добиваются согласия на маленькую просьбу, чтобы повысить шанс согласия на большую. Если скромная просьба быстро сменяется куда более серьёзной — это она.' },
+  { term: '«Дверь в лицо»', essence: 'Сначала выдвигают заведомо чрезмерную просьбу, чтобы после отказа вторая, более скромная, показалась разумной. Первое требование звучит нарочито завышенным.' },
+  { term: 'Рефрейминг', essence: 'Изменение угла подачи ситуации, чтобы изменить её восприятие без изменения фактов. Опишите то же событие через другую, более полезную рамку.' },
+  { term: 'Апелляция к авторитету', essence: 'Мнение авторитетного лица используется как аргумент вместо самого доказательства. Проверяйте, компетентен ли этот авторитет именно в данном вопросе.' },
+  { term: 'Ложная дилемма', essence: 'Выбор сводится всего к двум крайним вариантам, хотя на деле их больше. Фразы «или так, или никак» почти всегда скрывают третий путь.' },
+  { term: 'Эффект края', essence: 'Люди лучше запоминают то, что было сказано первым или последним в разговоре. Важные аргументы стоит ставить в начало и конец речи.' },
+  { term: 'Приём туманности', essence: 'Расплывчатые обтекаемые формулировки, которые каждый интерпретирует по-своему, создавая иллюзию согласия. Если после речи никто не может пересказать конкретику — использована туманность.' },
+  { term: 'Молчание как приём', essence: 'Пауза после вопроса заставляет собеседника нервничать и часто договаривать больше, чем он планировал. Задав вопрос, не спешите заполнять тишину сами.' },
+  { term: 'Эффект контраста', essence: 'Восприятие объекта меняется в зависимости от того, с чем его сравнивают до этого. Дорогой товар кажется дешевле, если перед ним показали ещё более дорогой.' }
+];
+
+const DEFAULT_SPEECH_TASK = 'Прочитай вслух три раза чётко, каждый раз с новой интонацией: радостно, сердито и шёпотом заговорщика.';
+const SPEECH = [
+  { text: 'На дворе трава, на траве дрова, не руби дрова на траве двора.' },
+  { text: 'Карл у Клары украл кораллы, а Клара у Карла украла кларнет.' },
+  { text: 'От топота копыт пыль по полю летит.' },
+  { text: 'Шла Саша по шоссе и сосала сушку.' },
+  { text: 'Ехал Грека через реку, видит Грека — в реке рак, сунул Грека руку в реку — рак за руку Греку цап.' },
+  { text: 'Тридцать три корабля лавировали, лавировали, да не вылавировали.' },
+  { text: 'Купила бабуся бусы Марусе.' },
+  { text: 'Ткёт ткач ткани на платки Тане.' },
+  { text: 'Сшила Саша Сашке шапку, Сашка шапкой шишку сшиб.' },
+  { text: 'Осип охрип, а Архип осип.' },
+  { text: 'Проворонила ворона воронёнка.' },
+  { text: 'Кукушка кукушонку купила капюшон, надел кукушонок капюшон — как в капюшоне он смешон.' },
+  { text: 'Полкан лакал, а Иван Полкана лаской успокаивал.' },
+  { text: 'Дятел дуб долбил, да не додолбил.' },
+  { text: 'Три сороки-тараторки тараторили на горке.' },
+  { text: 'Водовоз вёз воду из-под водопровода.' },
+  { text: 'БРА-БРЕ-БРИ-БРО-БРУ-БРЫ', task: 'Проговори чётко 5 раз подряд, отчётливо работая губами и кончиком языка.' },
+  { text: 'ПТКА-ПТКА-ПТКА-ПТКА-ПТКА', task: 'Проговори 5 раз подряд в быстром темпе, не смазывая согласные.' },
+  { text: 'Т-Д, Т-Д, Т-Д (кончик языка стучит по нёбу за верхними зубами)', task: 'Повтори 10 раз, постепенно ускоряя темп, следи, чтобы звук оставался чётким.' }
+];
+
+const KNOWLEDGE_SOURCES = { word: WORDS, technique: TECHNIQUES, speech: SPEECH };
+
+function loadKnowledgeCache(){
+  try{ return JSON.parse(localStorage.getItem(KNOWLEDGE_KEY)) || null; }
   catch(e){ return null; }
 }
-function saveWikiCache(fact){
-  localStorage.setItem(WIKI_KEY, JSON.stringify(fact));
+function saveKnowledgeCache(data){
+  localStorage.setItem(KNOWLEDGE_KEY, JSON.stringify(data));
 }
 
-async function fetchOneWikiFact(){
-  const res = await fetch(WIKI_API);
-  if(!res.ok) throw new Error('wiki request failed');
-  const data = await res.json();
-  if(!data.extract || data.extract.length < 40 || data.type === 'disambiguation'){
-    throw new Error('not a good fact'); // страница-заглушка/неоднозначность — попробуем другую
-  }
-  return {
-    title: data.title,
-    extract: data.extract,
-    url: (data.content_urls && data.content_urls.desktop && data.content_urls.desktop.page)
-      || ('https://ru.wikipedia.org/wiki/' + encodeURIComponent(data.title)),
-    date: todayStr()
-  };
+function pickKnowledgeCard(prevCategory){
+  const prevIdx = CATEGORY_ORDER.indexOf(prevCategory);
+  const category = CATEGORY_ORDER[(prevIdx + 1 + CATEGORY_ORDER.length) % CATEGORY_ORDER.length];
+  const pool = KNOWLEDGE_SOURCES[category];
+  const item = pool[Math.floor(Math.random() * pool.length)];
+  return { date: todayStr(), category, item };
 }
 
-async function fetchGoodWikiFact(maxTries){
-  let lastError;
-  for(let i = 0; i < maxTries; i++){
-    try{ return await fetchOneWikiFact(); }
-    catch(e){ lastError = e; }
-  }
-  throw lastError;
-}
+function renderKnowledgeCard(data){
+  const container = document.getElementById('knowledgeCard');
+  if(!data){ container.innerHTML = ''; return; }
+  const meta = CATEGORY_META[data.category];
+  const badge = `<span class="kc-badge" style="color:${meta.color};background:${meta.bg};">${meta.title}</span>`;
 
-function paintWikiCard(fact){
-  document.getElementById('wikiTitle').textContent = fact.title;
-  document.getElementById('wikiExtract').textContent = fact.extract;
-  const link = document.getElementById('wikiLink');
-  link.href = fact.url;
-  link.hidden = false;
-}
-
-function setWikiStatus(message){
-  document.getElementById('wikiStatus').textContent = message || '';
-}
-
-async function loadNewWikiFact(){
-  const btn = document.getElementById('wikiRefresh');
-  if(!navigator.onLine){
-    setWikiStatus('Нет интернета — новый факт можно получить, когда появится связь.');
-    return;
-  }
-  btn.disabled = true;
-  setWikiStatus('Загружаем…');
-  try{
-    const fact = await fetchGoodWikiFact(3);
-    saveWikiCache(fact);
-    paintWikiCard(fact);
-    setWikiStatus('');
-  }catch(e){
-    setWikiStatus('Не удалось загрузить факт. Нажмите «Другой факт», чтобы попробовать снова.');
-  }finally{
-    btn.disabled = false;
-  }
-}
-
-function initWikiFact(){
-  const cached = loadWikiCache();
-  if(cached){
-    paintWikiCard(cached);
-    if(cached.date !== todayStr() && navigator.onLine){
-      loadNewWikiFact(); // на сегодня факта ещё нет — тихо подгружаем новый
-    } else if(cached.date !== todayStr()){
-      setWikiStatus('Показан последний сохранённый факт — новый появится, когда будет интернет.');
-    }
-  } else if(navigator.onLine){
-    loadNewWikiFact();
+  if(data.category === 'word'){
+    const w = data.item;
+    container.innerHTML = `
+      ${badge}
+      <div class="kc-word"></div>
+      <div class="kc-row"><b>Значение:</b> <span></span></div>
+      <div class="kc-row"><b>Пример:</b> <span></span></div>
+    `;
+    container.querySelector('.kc-word').textContent = w.word;
+    container.querySelectorAll('.kc-row span')[0].textContent = w.meaning;
+    container.querySelectorAll('.kc-row span')[1].textContent = w.example;
+  } else if(data.category === 'technique'){
+    const tItem = data.item;
+    container.innerHTML = `
+      ${badge}
+      <div class="kc-word"></div>
+      <div class="kc-row"></div>
+    `;
+    container.querySelector('.kc-word').textContent = tItem.term;
+    container.querySelector('.kc-row').textContent = tItem.essence;
   } else {
-    document.getElementById('wikiTitle').textContent = 'Пока нет сохранённого факта';
-    document.getElementById('wikiExtract').textContent = '';
-    setWikiStatus('Откройте приложение с интернетом хотя бы раз, чтобы загрузить первый факт.');
+    const s = data.item;
+    container.innerHTML = `
+      ${badge}
+      <div class="kc-speech-text"></div>
+      <div class="kc-task"></div>
+    `;
+    container.querySelector('.kc-speech-text').textContent = s.text;
+    container.querySelector('.kc-task').textContent = s.task || DEFAULT_SPEECH_TASK;
   }
 }
 
-document.getElementById('wikiRefresh').addEventListener('click', loadNewWikiFact);
-initWikiFact();
+function loadNewKnowledgeCard(){
+  const cached = loadKnowledgeCache();
+  const fresh = pickKnowledgeCard(cached ? cached.category : null);
+  saveKnowledgeCache(fresh);
+  renderKnowledgeCard(fresh);
+}
+
+function initKnowledge(){
+  const cached = loadKnowledgeCache();
+  if(cached && cached.date === todayStr()){
+    renderKnowledgeCard(cached);
+  } else {
+    loadNewKnowledgeCard(); // новый день — новая карточка, следующая по кругу категория
+  }
+}
+
+document.getElementById('knowledgeRefresh').addEventListener('click', loadNewKnowledgeCard);
+initKnowledge();
 
 // Перерисовка в полночь, чтобы отметки "сегодня" сбросились сами, без перезапуска приложения
 function scheduleMidnightRefresh(){
