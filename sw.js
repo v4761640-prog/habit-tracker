@@ -1,4 +1,4 @@
-const CACHE_NAME = 'habits-cache-v1';
+const CACHE_NAME = 'habits-cache-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -23,10 +23,29 @@ self.addEventListener('activate', event => {
   );
 });
 
-// Cache-first, falling back to network, falling back to cached index.html for navigations.
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
 
+  // Саму страницу всегда пробуем сначала взять из сети, чтобы при каждом
+  // обновлении кода на сайте приложение подтягивало свежую версию, как только
+  // есть интернет. Если сети нет — отдаём последнюю сохранённую копию.
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then(response => {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+          return response;
+        })
+        .catch(() =>
+          caches.match(event.request).then(cached => cached || caches.match('./index.html'))
+        )
+    );
+    return;
+  }
+
+  // Остальные файлы (иконки, manifest) меняются редко, поэтому для них
+  // быстрее и надёжнее сначала смотреть в кэш, а сеть — как запасной вариант.
   event.respondWith(
     caches.match(event.request).then(cached => {
       if (cached) return cached;
@@ -39,11 +58,7 @@ self.addEventListener('fetch', event => {
           }
           return response;
         })
-        .catch(() => {
-          if (event.request.mode === 'navigate') {
-            return caches.match('./index.html');
-          }
-        });
+        .catch(() => {});
     })
   );
 });
