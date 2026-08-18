@@ -205,6 +205,13 @@
   }
   .pill-btn:disabled{ opacity:.5; cursor:default; }
   .card-status{ font-size:12px; color:var(--muted); margin-top:8px; }
+  .kc-link{
+    display:inline-block;
+    margin-top:8px;
+    font-size:13px;
+    color:var(--accent);
+    text-decoration:none;
+  }
   .kc-badge{
     display:inline-block;
     font-size:11px;
@@ -263,6 +270,28 @@
       <button id="knowledgeRefresh" class="pill-btn" type="button">⟳ Другое</button>
     </div>
     <div id="knowledgeCard"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <span class="card-label">Этот день в истории</span>
+      <button id="historyRefresh" class="pill-btn" type="button">⟳ Другой факт</button>
+    </div>
+    <div class="kc-word" id="historyYear"></div>
+    <div class="kc-row" id="historyText"></div>
+    <a class="kc-link" id="historyLink" href="#" target="_blank" rel="noopener" hidden>Читать в Википедии →</a>
+    <div class="card-status" id="historyStatus"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <span class="card-label">Факт для разговора</span>
+      <button id="chatFactRefresh" class="pill-btn" type="button">⟳ Другой факт</button>
+    </div>
+    <div class="kc-word" id="chatFactTitle">Загрузка…</div>
+    <div class="kc-row" id="chatFactExtract"></div>
+    <a class="kc-link" id="chatFactLink" href="#" target="_blank" rel="noopener" hidden>Читать в Википедии →</a>
+    <div class="card-status" id="chatFactStatus">Случайный факт из Википедии — чтобы было что рассказать в любой компании.</div>
   </section>
 
   <section class="backup">
@@ -873,6 +902,219 @@ function initKnowledge(){
 
 document.getElementById('knowledgeRefresh').addEventListener('click', loadNewKnowledgeCard);
 initKnowledge();
+
+// --- Этот день в истории ---
+// В отличие от "Эрудиции" этот блок берёт факты не из кода, а с сервера Википедии —
+// официальный публичный раздел "события в этот день" (без ключей и пароля).
+// Чтобы не дёргать сеть на каждый клик, список событий на сегодня скачивается
+// один раз в день и сохраняется целиком, а кнопка "Другой факт" просто
+// показывает следующую случайную запись из уже скачанного списка.
+const HISTORY_LIST_KEY = 'onthisday-list-v1';
+const HISTORY_SHOWN_KEY = 'onthisday-shown-v1';
+
+function loadHistoryList(){
+  try{ return JSON.parse(localStorage.getItem(HISTORY_LIST_KEY)) || null; }
+  catch(e){ return null; }
+}
+function saveHistoryList(data){ localStorage.setItem(HISTORY_LIST_KEY, JSON.stringify(data)); }
+
+function loadHistoryShown(){
+  try{ return JSON.parse(localStorage.getItem(HISTORY_SHOWN_KEY)) || null; }
+  catch(e){ return null; }
+}
+function saveHistoryShown(data){ localStorage.setItem(HISTORY_SHOWN_KEY, JSON.stringify(data)); }
+
+function stripHtml(s){
+  return (s || '').replace(/<[^>]+>/g, '').trim();
+}
+
+async function fetchHistoryList(){
+  const [, mm, dd] = todayStr().split('-');
+  const res = await fetch(`https://ru.wikipedia.org/api/rest_v1/feed/onthisday/selected/${mm}/${dd}`);
+  if(!res.ok) throw new Error('onthisday request failed');
+  const data = await res.json();
+  const items = (data.selected || [])
+    .map(ev => {
+      const page = (ev.pages && ev.pages[0]) || null;
+      return {
+        year: ev.year,
+        text: stripHtml(ev.text),
+        url: (page && page.content_urls && page.content_urls.desktop) ? page.content_urls.desktop.page : null
+      };
+    })
+    .filter(it => it.text);
+  if(items.length === 0) throw new Error('empty onthisday list');
+  return items;
+}
+
+function renderHistoryCard(item, statusMsg){
+  const yearEl = document.getElementById('historyYear');
+  const textEl = document.getElementById('historyText');
+  const linkEl = document.getElementById('historyLink');
+  if(item){
+    yearEl.textContent = item.year;
+    textEl.textContent = item.text;
+    if(item.url){ linkEl.href = item.url; linkEl.hidden = false; }
+    else { linkEl.hidden = true; }
+  } else {
+    yearEl.textContent = '';
+    textEl.textContent = '';
+    linkEl.hidden = true;
+  }
+  document.getElementById('historyStatus').textContent = statusMsg || '';
+}
+
+function pickRandomHistoryItem(items, excludeItem){
+  if(items.length === 1) return items[0];
+  let item;
+  do{ item = items[Math.floor(Math.random() * items.length)]; }
+  while(excludeItem && item.text === excludeItem.text);
+  return item;
+}
+
+async function refreshHistoryFromNetwork(){
+  const btn = document.getElementById('historyRefresh');
+  btn.disabled = true;
+  renderHistoryCard(null, 'Загружаем…');
+  try{
+    const items = await fetchHistoryList();
+    saveHistoryList({ date: todayStr(), items });
+    const item = pickRandomHistoryItem(items);
+    saveHistoryShown({ date: todayStr(), item });
+    renderHistoryCard(item);
+  }catch(e){
+    renderHistoryCard(null, 'Не удалось загрузить факты. Проверьте интернет и нажмите ⟳ ещё раз.');
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+function nextHistoryFact(){
+  const list = loadHistoryList();
+  if(list && list.date === todayStr() && list.items.length){
+    const shown = loadHistoryShown();
+    const item = pickRandomHistoryItem(list.items, shown ? shown.item : null);
+    saveHistoryShown({ date: todayStr(), item });
+    renderHistoryCard(item);
+    return;
+  }
+  if(!navigator.onLine){
+    renderHistoryCard(null, 'Нет интернета — новые факты появятся, когда будет связь.');
+    return;
+  }
+  refreshHistoryFromNetwork();
+}
+
+function initHistoryFacts(){
+  const list = loadHistoryList();
+  const shown = loadHistoryShown();
+  if(list && list.date === todayStr() && list.items.length){
+    if(shown && shown.date === todayStr()){
+      renderHistoryCard(shown.item);
+    } else {
+      const item = pickRandomHistoryItem(list.items);
+      saveHistoryShown({ date: todayStr(), item });
+      renderHistoryCard(item);
+    }
+  } else if(navigator.onLine){
+    refreshHistoryFromNetwork();
+  } else if(shown){
+    renderHistoryCard(shown.item, 'Показан вчерашний факт — новые появятся с интернетом.');
+  } else {
+    renderHistoryCard(null, 'Откройте приложение с интернетом хотя бы раз, чтобы загрузить факты.');
+  }
+}
+
+document.getElementById('historyRefresh').addEventListener('click', nextHistoryFact);
+initHistoryFacts();
+
+// --- Факт для разговора ---
+// Случайная статья Википедии целиком — специально широкая тема (не только история),
+// чтобы было что вспомнить в любом разговоре. В отличие от блока про историю, тут
+// каждый клик по "Другой факт" — это новый запрос к сети (офлайн для этой карточки
+// не критичен, только последний показанный факт остаётся виден без интернета).
+const CHAT_FACT_KEY = 'chat-fact-v1';
+const CHAT_FACT_API = 'https://ru.wikipedia.org/api/rest_v1/page/random/summary';
+
+function loadChatFactCache(){
+  try{ return JSON.parse(localStorage.getItem(CHAT_FACT_KEY)) || null; }
+  catch(e){ return null; }
+}
+function saveChatFactCache(fact){ localStorage.setItem(CHAT_FACT_KEY, JSON.stringify(fact)); }
+
+async function fetchOneChatFact(){
+  const res = await fetch(CHAT_FACT_API);
+  if(!res.ok) throw new Error('chat fact request failed');
+  const data = await res.json();
+  if(!data.extract || data.extract.length < 60 || data.type === 'disambiguation'){
+    throw new Error('not a good fact'); // слишком короткая статья или страница-уточнение
+  }
+  return {
+    title: data.title,
+    extract: data.extract,
+    url: (data.content_urls && data.content_urls.desktop && data.content_urls.desktop.page)
+      || ('https://ru.wikipedia.org/wiki/' + encodeURIComponent(data.title))
+  };
+}
+
+async function fetchGoodChatFact(maxTries){
+  let lastError;
+  for(let i = 0; i < maxTries; i++){
+    try{ return await fetchOneChatFact(); }
+    catch(e){ lastError = e; }
+  }
+  throw lastError;
+}
+
+function renderChatFact(fact){
+  document.getElementById('chatFactTitle').textContent = fact.title;
+  document.getElementById('chatFactExtract').textContent = fact.extract;
+  const link = document.getElementById('chatFactLink');
+  link.href = fact.url;
+  link.hidden = false;
+}
+
+function setChatFactStatus(message){
+  document.getElementById('chatFactStatus').textContent = message
+    || 'Случайный факт из Википедии — чтобы было что рассказать в любой компании.';
+}
+
+async function loadNewChatFact(){
+  const btn = document.getElementById('chatFactRefresh');
+  if(!navigator.onLine){
+    setChatFactStatus('Нет интернета — новый факт можно получить, когда появится связь.');
+    return;
+  }
+  btn.disabled = true;
+  setChatFactStatus('Загружаем…');
+  try{
+    const fact = await fetchGoodChatFact(3);
+    saveChatFactCache(fact);
+    renderChatFact(fact);
+    setChatFactStatus('');
+  }catch(e){
+    setChatFactStatus('Не удалось загрузить факт. Нажмите «Другой факт», чтобы попробовать снова.');
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+function initChatFact(){
+  const cached = loadChatFactCache();
+  if(cached){
+    renderChatFact(cached);
+    if(navigator.onLine) setChatFactStatus('');
+    else setChatFactStatus('Показан последний сохранённый факт — новый появится с интернетом.');
+  } else if(navigator.onLine){
+    loadNewChatFact();
+  } else {
+    document.getElementById('chatFactTitle').textContent = 'Пока нет сохранённого факта';
+    setChatFactStatus('Откройте приложение с интернетом хотя бы раз, чтобы загрузить первый факт.');
+  }
+}
+
+document.getElementById('chatFactRefresh').addEventListener('click', loadNewChatFact);
+initChatFact();
 
 // Перерисовка в полночь, чтобы отметки "сегодня" сбросились сами, без перезапуска приложения
 function scheduleMidnightRefresh(){
