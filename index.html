@@ -93,6 +93,39 @@
     padding-top:10px;
     border-top:1px solid #2a2a2f;
   }
+  .note-area:not(:empty){ margin-top:10px; }
+  .note-input{
+    width:100%;
+    background:var(--surface2);
+    border:1px solid #2a2a2f;
+    color:var(--text);
+    border-radius:10px;
+    padding:10px 12px;
+    font-size:13.5px;
+    font-family:inherit;
+    resize:vertical;
+    outline:none;
+  }
+  .note-input:focus{ border-color:var(--accent); }
+  .note-buttons{ display:flex; gap:8px; margin-top:8px; }
+  .note-save, .note-cancel{
+    border-radius:10px;
+    padding:8px 12px;
+    font-size:13px;
+    cursor:pointer;
+    border:1px solid #2a2a2f;
+  }
+  .note-save{ background:var(--accent); color:#08130a; border-color:var(--accent); font-weight:600; flex:1; }
+  .note-save:disabled{ background:var(--surface2); color:var(--muted); border-color:#2a2a2f; cursor:default; }
+  .note-cancel{ background:transparent; color:var(--muted); }
+  .note-view{
+    font-size:13px;
+    color:var(--text);
+    background:var(--surface2);
+    border-radius:10px;
+    padding:8px 10px;
+    line-height:1.4;
+  }
   .check{
     width:42px;height:42px;
     flex:none;
@@ -114,8 +147,73 @@
     text-align:center;
     color:var(--muted);
     font-size:14px;
+    margin-bottom:4px;
+  }
+  .perfect-days{
+    text-align:center;
+    color:var(--muted);
+    font-size:12px;
+    margin-bottom:8px;
+  }
+  .perfect-today{
+    background:var(--accent);
+    color:#08130a;
+    text-align:center;
+    border-radius:12px;
+    padding:8px 12px;
+    font-size:13px;
+    font-weight:700;
     margin-bottom:16px;
   }
+  .wiki{
+    background:var(--surface);
+    border-radius:var(--radius);
+    padding:14px 16px;
+    margin:20px 0 8px;
+  }
+  .backup{
+    background:var(--surface);
+    border-radius:var(--radius);
+    padding:14px 16px;
+    margin:8px 0 8px;
+  }
+  .backup-buttons{ display:flex; gap:8px; flex-wrap:wrap; }
+  .backup-buttons .wiki-refresh{ flex:1; text-align:center; }
+  .wiki-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    margin-bottom:8px;
+  }
+  .wiki-label{
+    font-size:12px;
+    font-weight:700;
+    letter-spacing:.03em;
+    text-transform:uppercase;
+    color:var(--accent);
+  }
+  .wiki-refresh{
+    background:var(--surface2);
+    border:1px solid #2a2a2f;
+    color:var(--text);
+    border-radius:10px;
+    padding:6px 10px;
+    font-size:12px;
+    cursor:pointer;
+    flex:none;
+  }
+  .wiki-refresh:disabled{ opacity:.5; cursor:default; }
+  .wiki-title{ font-size:16px; font-weight:700; line-height:1.35; margin-bottom:6px; }
+  .wiki-extract{ font-size:13.5px; line-height:1.55; color:var(--text); }
+  .wiki-link{
+    display:inline-block;
+    margin-top:10px;
+    font-size:13px;
+    color:var(--accent);
+    text-decoration:none;
+  }
+  .wiki-status{ font-size:12px; color:var(--muted); margin-top:8px; }
   .status{
     position:fixed;
     left:0;right:0;bottom:0;
@@ -144,7 +242,30 @@
 </header>
 <main>
   <div class="progress" id="progress"></div>
+  <div class="perfect-today" id="perfectToday" hidden>🎯 Идеальный день — все привычки закрыты!</div>
+  <div class="perfect-days" id="perfectDays"></div>
   <div id="list"></div>
+
+  <section class="wiki">
+    <div class="wiki-head">
+      <span class="wiki-label">Факт дня · Википедия</span>
+      <button id="wikiRefresh" class="wiki-refresh" type="button">⟳ Другой факт</button>
+    </div>
+    <div class="wiki-title" id="wikiTitle">Загрузка…</div>
+    <div class="wiki-extract" id="wikiExtract"></div>
+    <a class="wiki-link" id="wikiLink" href="#" target="_blank" rel="noopener" hidden>Читать в Википедии →</a>
+    <div class="wiki-status" id="wikiStatus"></div>
+  </section>
+
+  <section class="backup">
+    <div class="wiki-label" style="margin-bottom:8px;">Резервная копия прогресса</div>
+    <div class="backup-buttons">
+      <button id="exportBtn" class="wiki-refresh" type="button">⬇ Экспорт в файл</button>
+      <label class="wiki-refresh" for="importInput">⬆ Импорт из файла</label>
+      <input type="file" id="importInput" accept="application/json" hidden>
+    </div>
+    <div class="wiki-status" id="backupStatus">Сохраняйте копию время от времени — при очистке кэша браузера прогресс удалится безвозвратно.</div>
+  </section>
 </main>
 <div class="status"><span class="dot" id="dot"></span><span id="statusText">Онлайн</span></div>
 
@@ -221,6 +342,12 @@ const HABITS = [
       { question: 'Заговорил в группе из 2+ человек?', instruction: 'Инициируй короткий разговор сразу в группе из двух и более незнакомых людей.' },
       { question: 'Мастер: разговор с новым человеком ежедневно?', instruction: 'Ежедневная практика мастера: минимум один содержательный разговор с новым человеком каждый день.' }
     ]
+  },
+  {
+    id: 'college-schedule',
+    label: 'Колледж',
+    type: 'schedule',
+    question: 'Отработал день по расписанию колледжа?'
   }
 ];
 
@@ -247,6 +374,15 @@ function contentForHabit(habit, progress){
     // растёт бесконечно, без привязки к 26 неделям — читать статьи можно и дальше
     return { question: habit.question(progress), instruction: habit.instruction(progress) };
   }
+  if(habit.type === 'schedule'){
+    const cached = loadScheduleCache();
+    const instruction = (cached && cached.text)
+      ? cached.text
+      : (navigator.onLine
+          ? 'Загружаем сегодняшнее расписание…'
+          : 'Расписание ещё не загружено. Откройте приложение с интернетом хотя бы раз.');
+    return { question: habit.question, instruction };
+  }
   const week = weekForProgress(progress);
   const stageCount = habit.levels.length;
   const stageIdx = Math.min(stageCount - 1, Math.floor((week - 1) * stageCount / PROGRAM_WEEKS));
@@ -267,12 +403,33 @@ function save(data){
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
 }
 
-let store = load(); // { habitId: [ 'YYYY-MM-DD', ... ] }
+let store = load(); // { habitId: { dates: ['YYYY-MM-DD', ...], notes: { 'YYYY-MM-DD': 'текст' } } }
 
-function datesFor(id){
-  if(!Array.isArray(store[id])) store[id] = [];
+// Приводит запись привычки к актуальному формату { dates, notes }.
+// Если раньше тут лежал просто массив дат (старая версия приложения) — переносим его как есть.
+function entryFor(id){
+  const raw = store[id];
+  if(Array.isArray(raw)){
+    store[id] = { dates: raw, notes: {} };
+  } else if(!raw || typeof raw !== 'object'){
+    store[id] = { dates: [], notes: {} };
+  } else {
+    if(!Array.isArray(raw.dates)) raw.dates = [];
+    if(!raw.notes || typeof raw.notes !== 'object') raw.notes = {};
+  }
   return store[id];
 }
+
+function datesFor(id){
+  return entryFor(id).dates;
+}
+
+function noteFor(id, date){
+  return entryFor(id).notes[date] || '';
+}
+
+// id привычки, для которой сейчас открыта форма записи, или null
+let editingHabitId = null;
 
 function calcStreak(dates){
   let streak = 0;
@@ -287,9 +444,19 @@ function calcStreak(dates){
   return streak;
 }
 
+// Считает дни, когда были закрыты вообще все привычки сразу.
+function countPerfectDays(){
+  const dateArrays = HABITS.map(h => datesFor(h.id));
+  if(dateArrays.some(arr => arr.length === 0)) return 0;
+  const [first, ...rest] = dateArrays;
+  return first.filter(d => rest.every(arr => arr.includes(d))).length;
+}
+
 function render(){
   const list = document.getElementById('list');
   const progressEl = document.getElementById('progress');
+  const perfectTodayEl = document.getElementById('perfectToday');
+  const perfectDaysEl = document.getElementById('perfectDays');
   list.innerHTML = '';
   const t = todayStr();
   let doneCount = 0;
@@ -303,7 +470,11 @@ function render(){
     const content = contentForHabit(habit, progress);
     const levelText = habit.type === 'counter'
       ? `Статья №${progress}`
-      : `Неделя ${content.week}/${PROGRAM_WEEKS} · этап ${content.stage}/${content.stageCount}`;
+      : habit.type === 'schedule'
+        ? ''
+        : `Неделя ${content.week}/${PROGRAM_WEEKS} · этап ${content.stage}/${content.stageCount}`;
+    const isEditing = editingHabitId === habit.id;
+    const savedNote = noteFor(habit.id, t);
 
     const row = document.createElement('div');
     row.className = 'habit';
@@ -317,23 +488,83 @@ function render(){
         <button class="check ${done?'done':''}" aria-label="Отметить">${done?'✓':''}</button>
       </div>
       <div class="instruction"></div>
+      <div class="note-area"></div>
     `;
     row.querySelector('.label-text').textContent = habit.label;
     row.querySelector('.level').textContent = levelText;
     row.querySelector('.name').textContent = content.question;
     row.querySelector('.instruction').textContent = content.instruction;
-    row.querySelector('.check').addEventListener('click', () => toggle(habit.id));
+
+    const noteArea = row.querySelector('.note-area');
+
+    if(isEditing){
+      // Форма записи: пока не напишешь пару слов, что сделал(а) — галочка не поставится.
+      noteArea.innerHTML = `
+        <textarea class="note-input" rows="2" placeholder="Опиши в двух словах, что сделал(а)…"></textarea>
+        <div class="note-buttons">
+          <button type="button" class="note-save" disabled>Сохранить и отметить</button>
+          <button type="button" class="note-cancel">Отмена</button>
+        </div>
+      `;
+      const textarea = noteArea.querySelector('.note-input');
+      const saveBtn = noteArea.querySelector('.note-save');
+      textarea.value = savedNote;
+      saveBtn.disabled = textarea.value.trim().length === 0;
+      textarea.addEventListener('input', () => {
+        saveBtn.disabled = textarea.value.trim().length === 0;
+      });
+      saveBtn.addEventListener('click', () => saveEntry(habit.id, textarea.value));
+      noteArea.querySelector('.note-cancel').addEventListener('click', cancelEditing);
+      setTimeout(() => textarea.focus(), 0);
+    } else if(done && savedNote){
+      const noteEl = document.createElement('div');
+      noteEl.className = 'note-view';
+      noteEl.textContent = `Запись: ${savedNote}`;
+      noteArea.appendChild(noteEl);
+    }
+
+    row.querySelector('.check').addEventListener('click', () => onCheckClick(habit.id));
     list.appendChild(row);
   });
 
   progressEl.textContent = `Выполнено сегодня: ${doneCount} из ${HABITS.length}`;
+
+  const perfectDays = countPerfectDays();
+  perfectDaysEl.textContent = perfectDays > 0
+    ? `Идеальных дней всего: ${perfectDays}`
+    : '';
+  perfectTodayEl.hidden = !(doneCount === HABITS.length);
 }
 
-function toggle(id){
+// Клик по кружку/галочке: если ещё не выполнено — открываем форму записи;
+// если уже отмечено — снимаем отметку и стираем сегодняшнюю запись.
+function onCheckClick(id){
   const t = todayStr();
-  const dates = datesFor(id);
-  const i = dates.indexOf(t);
-  if(i === -1) dates.push(t); else dates.splice(i,1);
+  const entry = entryFor(id);
+  if(entry.dates.includes(t)){
+    entry.dates = entry.dates.filter(d => d !== t);
+    delete entry.notes[t];
+    save(store);
+    render();
+  } else {
+    editingHabitId = id;
+    render();
+  }
+}
+
+function cancelEditing(){
+  editingHabitId = null;
+  render();
+}
+
+function saveEntry(id, text){
+  const trimmed = text.trim();
+  if(!trimmed) return;
+  const entry = entryFor(id);
+  const t = todayStr();
+  if(!entry.dates.includes(t)) entry.dates.push(t);
+  entry.notes[t] = trimmed;
+  editingHabitId = null;
   save(store);
   render();
 }
@@ -356,6 +587,213 @@ window.addEventListener('offline', updateOnlineStatus);
 updateOnlineStatus();
 
 render();
+
+// --- Расписание колледжа (пункт "Колледж") ---
+// Публично опубликованная Google-таблица с сайта klincollege.ru (3 корпус).
+// Работает без пароля — Google сам отдаёт её в виде CSV для встраивания на сайты.
+const GROUP_NAME = 'СКИПА 25.47';
+const SCHEDULE_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRrRbLNDqsr3-TJUuYCZzBWz3ioiuYpNr5Vsr7AVBTpESaCd1cAk5lOcqVKhTaf-59lYarwPI1O0SMl/pub?output=csv';
+const SCHEDULE_KEY = 'college-schedule-v1';
+
+function loadScheduleCache(){
+  try{ return JSON.parse(localStorage.getItem(SCHEDULE_KEY)) || null; }
+  catch(e){ return null; }
+}
+function saveScheduleCache(data){
+  localStorage.setItem(SCHEDULE_KEY, JSON.stringify(data));
+}
+
+// Таблица на сайте колледжа устроена так: где-то в строках есть "заголовок"
+// с названиями групп, а сразу под ним — 5 строк с парами. Ищем строку с нашей
+// группой и берём 5 строк под ней, не завязываясь на конкретный номер строки —
+// так надёжнее, если колледж поменяет структуру таблицы.
+function parseScheduleCsv(text, groupName){
+  const rows = text.split(/\r?\n/).map(r => r.split(',').map(c => c.trim().replace(/^"|"$/g, '')));
+  const target = groupName.trim().toLowerCase();
+  for(let i = 0; i < rows.length; i++){
+    const colIdx = rows[i].findIndex(c => c.toLowerCase() === target);
+    if(colIdx !== -1){
+      const periods = [];
+      for(let p = 1; p <= 5; p++){
+        const row = rows[i + p];
+        if(!row) break;
+        const cell = (row[colIdx] || '').trim();
+        if(cell) periods.push({ num: p, text: cell });
+      }
+      return { found: true, periods };
+    }
+  }
+  return { found: false, periods: [] };
+}
+
+function scheduleTextFromResult(result){
+  if(!result.found){
+    return `Группа «${GROUP_NAME}» не найдена в таблице колледжа — возможно, изменилось её название в расписании. Проверьте на сайте klincollege.ru и, если нужно, обновите название в коде.`;
+  }
+  if(result.periods.length === 0){
+    return 'По текущей таблице колледжа пар на сегодня нет — либо свободный день, либо колледж ещё не обновил расписание.';
+  }
+  return 'Сегодня по расписанию: ' + result.periods.map(p => `${p.num} пара — ${p.text}`).join('; ') + '.';
+}
+
+async function loadCollegeSchedule(){
+  if(!navigator.onLine) return;
+  try{
+    const res = await fetch(SCHEDULE_CSV_URL);
+    if(!res.ok) throw new Error('bad response');
+    const text = await res.text();
+    const parsed = parseScheduleCsv(text, GROUP_NAME);
+    saveScheduleCache({ date: todayStr(), text: scheduleTextFromResult(parsed) });
+    render();
+  }catch(e){
+    // Тихо не удалось — карточка покажет старую сохранённую версию или заглушку.
+  }
+}
+
+function initCollegeSchedule(){
+  const cached = loadScheduleCache();
+  if(!cached || cached.date !== todayStr()){
+    loadCollegeSchedule();
+  }
+}
+initCollegeSchedule();
+
+// --- Резервная копия прогресса ---
+function exportProgress(){
+  const payload = {
+    app: 'habit-tracker-jane',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    habits: store
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `habits-backup-${todayStr()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  document.getElementById('backupStatus').textContent = 'Файл с резервной копией сохранён.';
+}
+
+async function importProgress(file){
+  const statusEl = document.getElementById('backupStatus');
+  try{
+    const text = await file.text();
+    const data = JSON.parse(text);
+    if(!data || typeof data.habits !== 'object' || Array.isArray(data.habits)){
+      throw new Error('bad format');
+    }
+    store = data.habits;
+    save(store);
+    render();
+    statusEl.textContent = 'Прогресс восстановлен из файла.';
+  }catch(e){
+    statusEl.textContent = 'Не удалось прочитать файл — убедитесь, что это экспорт из этого же приложения.';
+  }
+}
+
+document.getElementById('exportBtn').addEventListener('click', exportProgress);
+document.getElementById('importInput').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if(file) importProgress(file);
+  e.target.value = '';
+});
+
+// --- Факт дня из Википедии ---
+// Берём случайную статью через официальный публичный API Википедии, без ключей.
+// Храним факт на сегодня в localStorage — чтобы не менялся при каждом открытии
+// и был виден даже без интернета (последняя сохранённая версия).
+const WIKI_KEY = 'wiki-fact-v1';
+const WIKI_API = 'https://ru.wikipedia.org/api/rest_v1/page/random/summary';
+
+function loadWikiCache(){
+  try{ return JSON.parse(localStorage.getItem(WIKI_KEY)) || null; }
+  catch(e){ return null; }
+}
+function saveWikiCache(fact){
+  localStorage.setItem(WIKI_KEY, JSON.stringify(fact));
+}
+
+async function fetchOneWikiFact(){
+  const res = await fetch(WIKI_API);
+  if(!res.ok) throw new Error('wiki request failed');
+  const data = await res.json();
+  if(!data.extract || data.extract.length < 40 || data.type === 'disambiguation'){
+    throw new Error('not a good fact'); // страница-заглушка/неоднозначность — попробуем другую
+  }
+  return {
+    title: data.title,
+    extract: data.extract,
+    url: (data.content_urls && data.content_urls.desktop && data.content_urls.desktop.page)
+      || ('https://ru.wikipedia.org/wiki/' + encodeURIComponent(data.title)),
+    date: todayStr()
+  };
+}
+
+async function fetchGoodWikiFact(maxTries){
+  let lastError;
+  for(let i = 0; i < maxTries; i++){
+    try{ return await fetchOneWikiFact(); }
+    catch(e){ lastError = e; }
+  }
+  throw lastError;
+}
+
+function paintWikiCard(fact){
+  document.getElementById('wikiTitle').textContent = fact.title;
+  document.getElementById('wikiExtract').textContent = fact.extract;
+  const link = document.getElementById('wikiLink');
+  link.href = fact.url;
+  link.hidden = false;
+}
+
+function setWikiStatus(message){
+  document.getElementById('wikiStatus').textContent = message || '';
+}
+
+async function loadNewWikiFact(){
+  const btn = document.getElementById('wikiRefresh');
+  if(!navigator.onLine){
+    setWikiStatus('Нет интернета — новый факт можно получить, когда появится связь.');
+    return;
+  }
+  btn.disabled = true;
+  setWikiStatus('Загружаем…');
+  try{
+    const fact = await fetchGoodWikiFact(3);
+    saveWikiCache(fact);
+    paintWikiCard(fact);
+    setWikiStatus('');
+  }catch(e){
+    setWikiStatus('Не удалось загрузить факт. Нажмите «Другой факт», чтобы попробовать снова.');
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+function initWikiFact(){
+  const cached = loadWikiCache();
+  if(cached){
+    paintWikiCard(cached);
+    if(cached.date !== todayStr() && navigator.onLine){
+      loadNewWikiFact(); // на сегодня факта ещё нет — тихо подгружаем новый
+    } else if(cached.date !== todayStr()){
+      setWikiStatus('Показан последний сохранённый факт — новый появится, когда будет интернет.');
+    }
+  } else if(navigator.onLine){
+    loadNewWikiFact();
+  } else {
+    document.getElementById('wikiTitle').textContent = 'Пока нет сохранённого факта';
+    document.getElementById('wikiExtract').textContent = '';
+    setWikiStatus('Откройте приложение с интернетом хотя бы раз, чтобы загрузить первый факт.');
+  }
+}
+
+document.getElementById('wikiRefresh').addEventListener('click', loadNewWikiFact);
+initWikiFact();
 
 // Перерисовка в полночь, чтобы отметки "сегодня" сбросились сами, без перезапуска приложения
 function scheduleMidnightRefresh(){
