@@ -48,46 +48,38 @@
   main{
     max-width:520px;
     margin:0 auto;
-    padding:0 16px 100px;
-  }
-  .add-form{
-    display:flex;
-    gap:8px;
-    margin:16px 0 20px;
-  }
-  .add-form input{
-    flex:1;
-    background:var(--surface);
-    border:1px solid #2a2a2f;
-    color:var(--text);
-    border-radius:var(--radius);
-    padding:12px 14px;
-    font-size:15px;
-    outline:none;
-  }
-  .add-form input:focus{border-color:var(--accent);}
-  .add-form button{
-    background:var(--accent);
-    color:#08130a;
-    border:none;
-    border-radius:var(--radius);
-    padding:0 18px;
-    font-size:22px;
-    font-weight:700;
-    cursor:pointer;
+    padding:16px 16px 100px;
   }
   .habit{
     background:var(--surface);
     border-radius:var(--radius);
     padding:14px 16px;
     margin-bottom:10px;
+  }
+  .habit .top{
     display:flex;
     align-items:center;
     gap:12px;
   }
   .habit .info{flex:1;min-width:0;}
-  .habit .name{font-size:16px;font-weight:600;}
-  .habit .streak{font-size:13px;color:var(--muted);margin-top:2px;}
+  .habit .label{
+    font-size:12px;
+    font-weight:700;
+    letter-spacing:.03em;
+    text-transform:uppercase;
+    color:var(--accent);
+    margin-bottom:2px;
+  }
+  .habit .name{font-size:16px;font-weight:600;line-height:1.35;}
+  .habit .streak{font-size:13px;color:var(--muted);margin-top:4px;}
+  .habit .instruction{
+    font-size:12.5px;
+    line-height:1.5;
+    color:var(--muted);
+    margin-top:10px;
+    padding-top:10px;
+    border-top:1px solid #2a2a2f;
+  }
   .check{
     width:42px;height:42px;
     flex:none;
@@ -105,21 +97,11 @@
     border-color:var(--accent);
     color:#08130a;
   }
-  .del{
-    background:none;
-    border:none;
-    color:var(--muted);
-    font-size:18px;
-    cursor:pointer;
-    padding:4px 6px;
-  }
-  .del:active{color:var(--danger);}
-  .empty{
+  .progress{
     text-align:center;
     color:var(--muted);
-    margin-top:60px;
     font-size:14px;
-    line-height:1.6;
+    margin-bottom:16px;
   }
   .status{
     position:fixed;
@@ -143,29 +125,70 @@
 </head>
 <body>
 <header>
-  <h1>Привычки</h1>
+  <h1>Система Джейна</h1>
   <p id="today"></p>
 </header>
 <main>
-  <form class="add-form" id="addForm">
-    <input id="habitInput" type="text" placeholder="Новая привычка…" maxlength="60" autocomplete="off" required>
-    <button type="submit">+</button>
-  </form>
+  <div class="progress" id="progress"></div>
   <div id="list"></div>
-  <div class="empty" id="empty" hidden>Пока нет привычек.<br>Добавьте первую выше.</div>
 </main>
 <div class="status"><span class="dot" id="dot"></span><span id="statusText">Онлайн</span></div>
 
 <script>
-const STORAGE_KEY = 'habits-v1';
+const STORAGE_KEY = 'habits-v2';
+
+const HABITS = [
+  {
+    id: 'calibration',
+    label: 'Калибровка',
+    name: 'Сделал 3 наблюдения за незнакомцами?',
+    instruction: 'Зафиксируй у трех разных людей позы, жесты стресса (касание шеи, скрещенные руки) или микровыражения в покое, не вступая с ними в контакт.'
+  },
+  {
+    id: 'mind-palace',
+    label: 'Чертоги разума',
+    name: 'Запомнил 5 фактов дня методом локаций?',
+    instruction: 'Мысленно пройдись по знакомой комнате и «привяжи» 5 случайных деталей или событий сегодняшнего дня к конкретным предметам интерьера.'
+  },
+  {
+    id: 'mental-hygiene',
+    label: 'Ментальная гигиена',
+    name: 'Утро без соцсетей и сахара?',
+    instruction: 'Проведи первый час после пробуждения без залипания в ленту новостей и без употребления сахара для максимальной ясности ума.'
+  },
+  {
+    id: 'legal-snippet',
+    label: 'Юридический сниппет',
+    name: 'Прочитал 1 статью из КоАП или УК РФ?',
+    instruction: 'Открой кодекс, изучи ровно одну статью, разбери состав правонарушения и переформулируй ее суть своими словами.'
+  },
+  {
+    id: 'social-contact',
+    label: 'Социальный контакт',
+    name: 'Заговорил с незнакомцем первым?',
+    instruction: 'Осознанно инициируй короткий разговор с незнакомым человеком (например, уточнить время или дорогу), используя уверенный взгляд и искреннюю улыбку.'
+  }
+];
+
 const todayStr = () => new Date().toISOString().slice(0,10);
 
 function load(){
-  try{ return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
-  catch(e){ return []; }
+  try{
+    const data = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+    // на случай если в хранилище лежит старый формат (массив) — игнорируем его
+    return (data && typeof data === 'object' && !Array.isArray(data)) ? data : {};
+  }
+  catch(e){ return {}; }
 }
-function save(habits){
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(habits));
+function save(data){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+let store = load(); // { habitId: [ 'YYYY-MM-DD', ... ] }
+
+function datesFor(id){
+  if(!Array.isArray(store[id])) store[id] = [];
+  return store[id];
 }
 
 function calcStreak(dates){
@@ -181,61 +204,50 @@ function calcStreak(dates){
   return streak;
 }
 
-let habits = load();
-
 function render(){
   const list = document.getElementById('list');
-  const empty = document.getElementById('empty');
+  const progressEl = document.getElementById('progress');
   list.innerHTML = '';
-  empty.hidden = habits.length !== 0;
   const t = todayStr();
+  let doneCount = 0;
 
-  habits.forEach(h => {
-    const done = h.dates.includes(t);
-    const streak = calcStreak(h.dates);
+  HABITS.forEach(habit => {
+    const dates = datesFor(habit.id);
+    const done = dates.includes(t);
+    if(done) doneCount++;
+    const streak = calcStreak(dates);
+
     const row = document.createElement('div');
     row.className = 'habit';
     row.innerHTML = `
-      <div class="info">
-        <div class="name"></div>
-        <div class="streak">${streak > 0 ? '🔥 ' + streak + ' дн. подряд' : 'нет серии'}</div>
+      <div class="top">
+        <div class="info">
+          <div class="label"></div>
+          <div class="name"></div>
+          <div class="streak">${streak > 0 ? '🔥 ' + streak + ' дн. подряд' : 'нет серии'}</div>
+        </div>
+        <button class="check ${done?'done':''}" aria-label="Отметить">${done?'✓':''}</button>
       </div>
-      <button class="check ${done?'done':''}" aria-label="Отметить">${done?'✓':''}</button>
-      <button class="del" aria-label="Удалить">✕</button>
+      <div class="instruction"></div>
     `;
-    row.querySelector('.name').textContent = h.name;
-    row.querySelector('.check').addEventListener('click', () => toggle(h.id));
-    row.querySelector('.del').addEventListener('click', () => remove(h.id));
+    row.querySelector('.label').textContent = habit.label;
+    row.querySelector('.name').textContent = habit.name;
+    row.querySelector('.instruction').textContent = habit.instruction;
+    row.querySelector('.check').addEventListener('click', () => toggle(habit.id));
     list.appendChild(row);
   });
+
+  progressEl.textContent = `Выполнено сегодня: ${doneCount} из ${HABITS.length}`;
 }
 
 function toggle(id){
   const t = todayStr();
-  const h = habits.find(x => x.id === id);
-  if(!h) return;
-  const i = h.dates.indexOf(t);
-  if(i === -1) h.dates.push(t); else h.dates.splice(i,1);
-  save(habits);
+  const dates = datesFor(id);
+  const i = dates.indexOf(t);
+  if(i === -1) dates.push(t); else dates.splice(i,1);
+  save(store);
   render();
 }
-
-function remove(id){
-  habits = habits.filter(x => x.id !== id);
-  save(habits);
-  render();
-}
-
-document.getElementById('addForm').addEventListener('submit', e => {
-  e.preventDefault();
-  const input = document.getElementById('habitInput');
-  const name = input.value.trim();
-  if(!name) return;
-  habits.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2), name, dates: [] });
-  save(habits);
-  input.value = '';
-  render();
-});
 
 document.getElementById('today').textContent = new Date().toLocaleDateString('ru-RU', { weekday:'long', day:'numeric', month:'long' });
 
@@ -255,6 +267,17 @@ window.addEventListener('offline', updateOnlineStatus);
 updateOnlineStatus();
 
 render();
+
+// Перерисовка в полночь, чтобы отметки "сегодня" сбросились сами, без перезапуска приложения
+function scheduleMidnightRefresh(){
+  const now = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
+  setTimeout(() => {
+    render();
+    scheduleMidnightRefresh();
+  }, next - now);
+}
+scheduleMidnightRefresh();
 
 if('serviceWorker' in navigator){
   window.addEventListener('load', () => {
